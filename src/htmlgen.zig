@@ -59,7 +59,16 @@ fn writeExpression(
             // opening & attributes
             try printIndented(formatting, w, "<{s}", .{list.tag});
             for (list.attributes) |attr| {
-                try w.print(" {s}=\"{s}\"", .{ attr.key, attr.val });
+                switch (attr.val) {
+                    .boolean => |bool_val| {
+                        if (bool_val) {
+                            try w.print(" {s}", .{attr.key});
+                        }
+                    },
+                    .text => |text_val| {
+                        try w.print(" {s}=\"{s}\"", .{ attr.key, text_val });
+                    },
+                }
             }
             try w.writeAll(">");
 
@@ -174,6 +183,7 @@ test "htmlgen" {
         \\    <h1 class="foo" id="bar">
         \\      This is my home.
         \\    </h1>
+        \\    <input disabled>
         \\    free text
         \\    more free text
         \\  </body>
@@ -185,7 +195,7 @@ test "htmlgen" {
     try writeHtml(arena, &minified_w.writer, input, .minified);
     try t.expectEqualSlices(u8,
         \\<!DOCTYPE html>
-        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1>free text more free text</body></html>
+        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled>free text more free text</body></html>
     , minified_w.written());
     // TODO: the minifier could do better.
     // See https://j9t.github.io/html-minifier-next/

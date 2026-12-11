@@ -30,7 +30,13 @@ pub const Expression = struct {
         },
     };
 
-    pub const Attribute = struct { key: []const u8, val: []const u8 };
+    pub const Attribute = struct {
+        key: []const u8,
+        val: union(enum) {
+            text: []const u8,
+            boolean: bool,
+        },
+    };
 
     pub fn format(self: *const Expression, w: *Io.Writer) !void {
         try self.prettyPrint(w, 0);
@@ -51,11 +57,19 @@ pub const Expression = struct {
                 //   [:foo "1" :bar "2"]
                 try w.writeAll("[");
                 for (list.attributes, 0..) |attr, i| {
-                    try w.print(":{s} {s}{s}", .{
-                        attr.key,
-                        attr.val,
-                        if (i == list.attributes.len - 1) "" else " ",
-                    });
+                    try w.print(":{s} ", .{attr.key});
+                    switch (attr.val) {
+                        .text => |text_val| {
+                            try w.writeAll(text_val);
+                        },
+                        .boolean => |boolean_val| {
+                            try w.print("{s}", .{if (boolean_val) "true" else "false"});
+                        },
+                    }
+                    try w.print(
+                        "{s}",
+                        .{if (i == list.attributes.len - 1) "" else " "},
+                    );
                 }
                 try w.writeAll("]");
 
@@ -196,8 +210,13 @@ pub fn parseAttributes(self: *Parser, arena: Allocator) ![]Expression.Attribute 
 
 pub fn parseAttribute(self: *Parser) !Expression.Attribute {
     const key = (try self.consume(.key)).src[":".len..];
-    const val = try self.parseLiteral();
-    return .{ .key = key, .val = val };
+    if (self.peek().kind == .boolean) {
+        const bool_token = try self.consume(.boolean);
+        const bool_value = bool_token.src[0] == 't';
+        return .{ .key = key, .val = .{ .boolean = bool_value } };
+    }
+    const text_value = try self.parseLiteral();
+    return .{ .key = key, .val = .{ .text = text_value } };
 }
 
 pub fn parseLiteral(self: *Parser) ![]const u8 {
@@ -273,7 +292,7 @@ test Parser {
                 .list = .{
                     .tag = "html",
                     .attributes = &.{
-                        .{ .key = "lang", .val = "en" },
+                        .{ .key = "lang", .val = .{ .text = "en" } },
                     },
                     .children = &.{
                         .{
@@ -288,7 +307,7 @@ test Parser {
                                                 .list = .{
                                                     .tag = "meta",
                                                     .attributes = &.{
-                                                        .{ .key = "charset", .val = "utf-8" },
+                                                        .{ .key = "charset", .val = .{ .text = "utf-8" } },
                                                     },
                                                 },
                                             },
@@ -323,8 +342,8 @@ test Parser {
                                                 .list = .{
                                                     .tag = "h1",
                                                     .attributes = &.{
-                                                        .{ .key = "class", .val = "foo" },
-                                                        .{ .key = "id", .val = "bar" },
+                                                        .{ .key = "class", .val = .{ .text = "foo" } },
+                                                        .{ .key = "id", .val = .{ .text = "bar" } },
                                                     },
                                                     .children = &.{
                                                         .{

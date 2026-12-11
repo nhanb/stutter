@@ -6,5 +6,6 @@
     (title "Home"))
   (body
     (h1 [:class "foo" :id "bar"] "This is my home.")
+    (input [:disabled true :required false])
     "free text"
     "more free text"))

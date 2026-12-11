@@ -28,6 +28,7 @@ pub const Token = struct {
         tag,
         string,
         integer,
+        boolean,
         eof,
     };
 
@@ -55,7 +56,7 @@ pub fn scan(self: *Scanner, arena: Allocator) !void {
             ']' => self.emitToken(arena, .rbracket),
             '\'', '"' => self.scanString(arena, char),
             '0'...'9' => self.scanInteger(arena),
-            'a'...'z' => self.scanTag(arena),
+            'a'...'z' => self.scanBooleanOrTag(arena),
             ':' => self.scanKey(arena),
             // skip whitespace:
             ' ', '\t', '\r', '\n' => {},
@@ -121,6 +122,21 @@ fn scanInteger(self: *Scanner, arena: Allocator) !void {
         else => break :loop,
     };
     try self.emitToken(arena, .integer);
+}
+
+fn scanBooleanOrTag(self: *Scanner, arena: Allocator) !void {
+    loop: while (self.peek()) |char| switch (char) {
+        '0'...'9', 'a'...'z', '-' => self.consume(),
+        else => break :loop,
+    };
+
+    const src = self.src[self.start..self.current];
+
+    if (mem.eql(u8, src, "true") or mem.eql(u8, src, "false")) {
+        try self.emitToken(arena, .boolean);
+    } else {
+        try self.emitToken(arena, .tag);
+    }
 }
 
 fn scanTag(self: *Scanner, arena: Allocator) !void {
