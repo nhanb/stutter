@@ -16,6 +16,7 @@ current: usize = 0,
 
 pub const Token = struct {
     src: []const u8,
+    has_escape: bool = false,
     kind: Kind,
     position: usize,
 
@@ -50,10 +51,10 @@ pub fn init(arena: Allocator, src: []const u8) !*Scanner {
 pub fn scan(self: *Scanner, arena: Allocator) !void {
     while (self.advance()) |char| {
         _ = switch (char) {
-            '(' => self.emitToken(arena, .lparen),
-            ')' => self.emitToken(arena, .rparen),
-            '[' => self.emitToken(arena, .lbracket),
-            ']' => self.emitToken(arena, .rbracket),
+            '(' => self.emitToken(arena, .lparen, false),
+            ')' => self.emitToken(arena, .rparen, false),
+            '[' => self.emitToken(arena, .lbracket, false),
+            ']' => self.emitToken(arena, .rbracket, false),
             '\'', '"' => self.scanString(arena, char),
             '0'...'9' => self.scanInteger(arena),
             'a'...'z' => self.scanBooleanOrTag(arena),
@@ -83,25 +84,35 @@ pub fn scan(self: *Scanner, arena: Allocator) !void {
         self.start = self.current;
     }
 
-    try self.emitToken(arena, .eof);
+    try self.emitToken(arena, .eof, false);
 }
 
-fn emitToken(self: *Scanner, arena: Allocator, kind: Token.Kind) !void {
+fn emitToken(self: *Scanner, arena: Allocator, kind: Token.Kind, has_escape: bool) !void {
     const src = self.src[self.start..self.current];
     try self.tokens.append(arena, .{
         .src = src,
         .kind = kind,
         .position = self.start,
+        .has_escape = has_escape,
     });
 }
 
-// TODO: Reusing the source string in the scanned token means we cannot easily
-// introduce escape characters in our Stutter source. Consider reworking the
-// scanner to allow emitToken() to assign a new slice as the processed string.
 fn scanString(self: *Scanner, arena: Allocator, delimiter: u8) !void {
+    var has_escape = false;
+
     while (self.advance()) |char| {
-        if (char == delimiter) {
-            try self.emitToken(arena, .string);
+        if (char == '\\') {
+            if (self.advance()) |next_char| {
+                if (mem.containsAtLeastScalar(u8, "\\\"'", next_char, 1)) {
+                    has_escape = true;
+                    continue;
+                }
+                return error.InvalidEscapeSequence;
+            } else {
+                return error.DanglingEscapeChar;
+            }
+        } else if (char == delimiter) {
+            try self.emitToken(arena, .string, has_escape);
             return;
         }
     }
@@ -116,7 +127,7 @@ fn scanKey(self: *Scanner, arena: Allocator) !void {
     if (self.current - self.start < 2) {
         return error.EmptyAttributeKey;
     }
-    try self.emitToken(arena, .key);
+    try self.emitToken(arena, .key, false);
 }
 
 fn scanInteger(self: *Scanner, arena: Allocator) !void {
@@ -124,7 +135,7 @@ fn scanInteger(self: *Scanner, arena: Allocator) !void {
         '0'...'9' => self.consume(),
         else => break :loop,
     };
-    try self.emitToken(arena, .integer);
+    try self.emitToken(arena, .integer, false);
 }
 
 fn scanBooleanOrTag(self: *Scanner, arena: Allocator) !void {
@@ -136,9 +147,9 @@ fn scanBooleanOrTag(self: *Scanner, arena: Allocator) !void {
     const src = self.src[self.start..self.current];
 
     if (mem.eql(u8, src, "true") or mem.eql(u8, src, "false")) {
-        try self.emitToken(arena, .boolean);
+        try self.emitToken(arena, .boolean, false);
     } else {
-        try self.emitToken(arena, .tag);
+        try self.emitToken(arena, .tag, false);
     }
 }
 

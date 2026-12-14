@@ -176,11 +176,11 @@ pub fn parseExpression(self: *Parser, arena: Allocator) ParseError!Expression {
         .lparen => return self.parseList(arena),
         .integer => return .{
             .position = position,
-            .kind = .{ .integer = try self.parseLiteral() },
+            .kind = .{ .integer = try self.parseLiteral(arena) },
         },
         .string => return .{
             .position = position,
-            .kind = .{ .string = try self.parseLiteral() },
+            .kind = .{ .string = try self.parseLiteral(arena) },
         },
         else => {
             log.err("expected {any}/{any}/{any}, got {any}", .{
@@ -197,7 +197,7 @@ pub fn parseAttributes(self: *Parser, arena: Allocator) ![]Expression.Attribute 
     var attrs: ArrayList(Expression.Attribute) = try .initCapacity(arena, 0);
 
     while (self.peek().kind != .rbracket) {
-        const attr = try self.parseAttribute();
+        const attr = try self.parseAttribute(arena);
         try attrs.append(arena, attr);
     }
 
@@ -208,18 +208,18 @@ pub fn parseAttributes(self: *Parser, arena: Allocator) ![]Expression.Attribute 
     return attrs.items;
 }
 
-pub fn parseAttribute(self: *Parser) !Expression.Attribute {
+pub fn parseAttribute(self: *Parser, arena: Allocator) !Expression.Attribute {
     const key = (try self.consume(.key)).src[":".len..];
     if (self.peek().kind == .boolean) {
         const bool_token = try self.consume(.boolean);
         const bool_value = bool_token.src[0] == 't';
         return .{ .key = key, .val = .{ .boolean = bool_value } };
     }
-    const text_value = try self.parseLiteral();
+    const text_value = try self.parseLiteral(arena);
     return .{ .key = key, .val = .{ .text = text_value } };
 }
 
-pub fn parseLiteral(self: *Parser) ![]const u8 {
+pub fn parseLiteral(self: *Parser, arena: Allocator) ![]const u8 {
     const token = self.peek();
 
     switch (token.kind) {
@@ -229,7 +229,26 @@ pub fn parseLiteral(self: *Parser) ![]const u8 {
         },
         .string => {
             self.current += 1;
-            return token.src[1 .. token.src.len - 1]; // strip quotes
+            const string_src = token.src[1 .. token.src.len - 1]; // strip quotes
+
+            if (!token.has_escape) {
+                return string_src;
+            }
+
+            // String contains escape sequence(s), so allocate a new string
+            // buffer to store the unescaped content.
+            var unescaped_str = try ArrayList(u8).initCapacity(arena, string_src.len);
+            var i: usize = 0;
+            while (i < string_src.len) : (i += 1) {
+                switch (string_src[i]) {
+                    '\\' => {
+                        i += 1;
+                        try unescaped_str.append(arena, string_src[i]);
+                    },
+                    else => |char| try unescaped_str.append(arena, char),
+                }
+            }
+            return unescaped_str.items;
         },
         else => {
             return error.UnexpectedToken;

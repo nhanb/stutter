@@ -198,8 +198,8 @@ test "htmlgen" {
         \\      This is my home.
         \\    </h1>
         \\    <input disabled>
-        \\    <p escaped="&amp;&lt;&gt;&#39;">
-        \\      &amp;&lt;&gt;&#39;
+        \\    <p escaped="&amp;&lt;&gt;&#39;&quot;\">
+        \\      &amp;&lt;&gt;&#39;&quot;\
         \\    </p>
         \\    free text
         \\    more free text
@@ -212,7 +212,7 @@ test "htmlgen" {
     try writeHtml(arena, &minified_w.writer, input, .minified);
     try t.expectEqualSlices(u8,
         \\<!DOCTYPE html>
-        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled><p escaped="&amp;&lt;&gt;&#39;">&amp;&lt;&gt;&#39;</p>free text more free text</body></html>
+        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled><p escaped="&amp;&lt;&gt;&#39;&quot;\">&amp;&lt;&gt;&#39;&quot;\</p>free text more free text</body></html>
     , minified_w.written());
     // TODO: the minifier could do better.
     // See https://j9t.github.io/html-minifier-next/

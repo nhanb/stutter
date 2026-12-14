@@ -12,7 +12,7 @@ is an HTML generator library in Zig using a LISP-like DSL. Here's a sample:
   (body
     (h1 [:class "foo" :id "bar"] "This is my home.")
     (input [:disabled true :required false])
-    (p [:escaped "&<>'"] "&<>'")
+    (p [:escaped "&<>'\"\\"] "&<>'\"\\")
     "free text"
     "more free text"))
 ```
@@ -44,8 +44,8 @@ $ cat src/htmlgen_test_input.txt | zig build run
 #       This is my home.
 #     </h1>
 #     <input disabled>
-#     <p escaped="&amp;&lt;&gt;&#39;">
-#       &amp;&lt;&gt;&#39;
+#     <p escaped="&amp;&lt;&gt;&#39;&quot;\">
+#       &amp;&lt;&gt;&#39;&quot;\
 #     </p>
 #     free text
 #     more free text
