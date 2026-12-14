@@ -95,6 +95,9 @@ fn emitToken(self: *Scanner, arena: Allocator, kind: Token.Kind) !void {
     });
 }
 
+// TODO: Reusing the source string in the scanned token means we cannot easily
+// introduce escape characters in our Stutter source. Consider reworking the
+// scanner to allow emitToken() to assign a new slice as the processed string.
 fn scanString(self: *Scanner, arena: Allocator, delimiter: u8) !void {
     while (self.advance()) |char| {
         if (char == delimiter) {
@@ -137,14 +140,6 @@ fn scanBooleanOrTag(self: *Scanner, arena: Allocator) !void {
     } else {
         try self.emitToken(arena, .tag);
     }
-}
-
-fn scanTag(self: *Scanner, arena: Allocator) !void {
-    loop: while (self.peek()) |char| switch (char) {
-        '0'...'9', 'a'...'z', '-' => self.consume(),
-        else => break :loop,
-    };
-    try self.emitToken(arena, .tag);
 }
 
 fn isAtEnd(self: *Scanner) bool {

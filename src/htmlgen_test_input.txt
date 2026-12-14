@@ -7,5 +7,6 @@
   (body
     (h1 [:class "foo" :id "bar"] "This is my home.")
     (input [:disabled true :required false])
+    (p [:escaped "&<>'"] "&<>'")
     "free text"
     "more free text"))

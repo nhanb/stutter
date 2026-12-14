@@ -1,6 +1,6 @@
 # stutter
 
-is an HTML generator library in Zig using a LISP-like DSL and my excuse to practice writing a simple recursive descent parser. Here's a sample:
+is an HTML generator library in Zig using a LISP-like DSL. Here's a sample:
 
 ```
 (doctype)
@@ -11,13 +11,14 @@ is an HTML generator library in Zig using a LISP-like DSL and my excuse to pract
     (title "Home"))
   (body
     (h1 [:class "foo" :id "bar"] "This is my home.")
+    (input [:disabled true :required false])
+    (p [:escaped "&<>'"] "&<>'")
     "free text"
     "more free text"))
 ```
 
-**Do not use it**. Stutter is a work in progress that still lacks basic features:
+It's a work in progress that still lacks basic features:
 
-- context-aware escaping
 - variables
 - conditionals
 - loops
@@ -42,6 +43,10 @@ $ cat src/htmlgen_test_input.txt | zig build run
 #     <h1 class="foo" id="bar">
 #       This is my home.
 #     </h1>
+#     <input disabled>
+#     <p escaped="&amp;&lt;&gt;&#39;">
+#       &amp;&lt;&gt;&#39;
+#     </p>
 #     free text
 #     more free text
 #   </body>

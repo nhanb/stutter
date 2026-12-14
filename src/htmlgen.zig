@@ -41,7 +41,6 @@ pub fn writeHtml(
     }
 }
 
-// TODO: escape
 fn writeExpression(
     arena: Allocator,
     w: *Io.Writer,
@@ -49,15 +48,20 @@ fn writeExpression(
     formatting: Formatting,
 ) !void {
     switch (expr.kind) {
-        .integer => |int| try writeIndented(formatting, w, int),
-        .string => |str| try writeIndented(formatting, w, str),
+        .integer, .string => |val| {
+            try indent(formatting, w);
+            try writeEscaped(w, val);
+        },
         .list => |list| {
             if (mem.eql(u8, list.tag, "doctype")) {
-                try writeIndented(formatting, w, "<!DOCTYPE html>\n");
+                try indent(formatting, w);
+                try w.writeAll("<!DOCTYPE html>\n");
                 return;
             }
             // opening & attributes
-            try printIndented(formatting, w, "<{s}", .{list.tag});
+            try indent(formatting, w);
+            try w.writeByte('<');
+            try writeEscaped(w, list.tag);
             for (list.attributes) |attr| {
                 switch (attr.val) {
                     .boolean => |bool_val| {
@@ -66,7 +70,9 @@ fn writeExpression(
                         }
                     },
                     .text => |text_val| {
-                        try w.print(" {s}=\"{s}\"", .{ attr.key, text_val });
+                        try w.print(" {s}=\"", .{attr.key});
+                        try writeEscaped(w, text_val);
+                        try w.writeByte('"');
                     },
                 }
             }
@@ -103,7 +109,10 @@ fn writeExpression(
                 .pretty => try w.writeAll("\n"),
                 .minified => {},
             }
-            try printIndented(formatting, w, "</{s}>", .{list.tag});
+            try indent(formatting, w);
+            try w.writeAll("</");
+            try writeEscaped(w, list.tag);
+            try w.writeByte('>');
         },
     }
 }
@@ -141,7 +150,7 @@ fn printIndented(formatting: Formatting, w: *Io.Writer, comptime format: []const
     try w.print(format, args);
 }
 
-fn writeIndented(formatting: Formatting, w: *Io.Writer, bytes: []const u8) !void {
+fn indent(formatting: Formatting, w: *Io.Writer) !void {
     switch (formatting) {
         .pretty => |pp| {
             for (0..pp.indent_level) |_| {
@@ -150,7 +159,17 @@ fn writeIndented(formatting: Formatting, w: *Io.Writer, bytes: []const u8) !void
         },
         .minified => {},
     }
-    try w.writeAll(bytes);
+}
+
+fn writeEscaped(w: *Io.Writer, bytes: []const u8) !void {
+    for (bytes) |byte| switch (byte) {
+        '&' => try w.writeAll("&amp;"),
+        '<' => try w.writeAll("&lt;"),
+        '>' => try w.writeAll("&gt;"),
+        '"' => try w.writeAll("&quot;"),
+        '\'' => try w.writeAll("&#39;"),
+        else => try w.writeByte(byte),
+    };
 }
 
 test "htmlgen" {
@@ -161,12 +180,7 @@ test "htmlgen" {
     defer arena_impl.deinit();
     const arena = arena_impl.allocator();
 
-    const input = try Io.Dir.cwd().readFileAlloc(
-        t.io,
-        "src/htmlgen_test_input.txt",
-        arena,
-        .unlimited,
-    );
+    const input = @embedFile("htmlgen_test_input.txt");
 
     var pretty_w = Io.Writer.Allocating.init(arena);
     try writeHtml(arena, &pretty_w.writer, input, .{ .pretty = .{} });
@@ -184,6 +198,9 @@ test "htmlgen" {
         \\      This is my home.
         \\    </h1>
         \\    <input disabled>
+        \\    <p escaped="&amp;&lt;&gt;&#39;">
+        \\      &amp;&lt;&gt;&#39;
+        \\    </p>
         \\    free text
         \\    more free text
         \\  </body>
@@ -195,7 +212,7 @@ test "htmlgen" {
     try writeHtml(arena, &minified_w.writer, input, .minified);
     try t.expectEqualSlices(u8,
         \\<!DOCTYPE html>
-        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled>free text more free text</body></html>
+        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled><p escaped="&amp;&lt;&gt;&#39;">&amp;&lt;&gt;&#39;</p>free text more free text</body></html>
     , minified_w.written());
     // TODO: the minifier could do better.
     // See https://j9t.github.io/html-minifier-next/
