@@ -23,6 +23,7 @@ pub const Expression = struct {
     pub const Kind = union(enum) {
         integer: []const u8,
         string: []const u8,
+        variable: []const u8,
         list: struct {
             tag: []const u8,
             attributes: []const Attribute = &.{},
@@ -49,6 +50,9 @@ pub const Expression = struct {
             },
             .string => |str| {
                 try printIndented(w, indent, "{s}", .{str});
+            },
+            .variable => |name| {
+                try printIndented(w, indent, "{s}", .{name});
             },
             .list => |list| {
                 // (html
@@ -182,9 +186,17 @@ pub fn parseExpression(self: *Parser, arena: Allocator) ParseError!Expression {
             .position = position,
             .kind = .{ .string = try self.parseLiteral(arena) },
         },
+        .variable => {
+            self.current += 1;
+            return .{
+                .position = position,
+                // strip '$' prefix:
+                .kind = .{ .variable = token.src[1..token.src.len] },
+            };
+        },
         else => {
-            log.err("expected {any}/{any}/{any}, got {any}", .{
-                .lparen, .integer, .string, token.kind,
+            log.err("expected {any}/{any}/{any}/{any}, got {any}", .{
+                .lparen, .integer, .string, .variable, token.kind,
             });
             return error.UnexpectedToken;
         },

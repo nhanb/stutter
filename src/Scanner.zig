@@ -26,6 +26,7 @@ pub const Token = struct {
         lbracket,
         rbracket,
         key,
+        variable,
         tag,
         string,
         integer,
@@ -55,6 +56,7 @@ pub fn scan(self: *Scanner, arena: Allocator) !void {
             ')' => self.emitToken(arena, .rparen, false),
             '[' => self.emitToken(arena, .lbracket, false),
             ']' => self.emitToken(arena, .rbracket, false),
+            '$' => self.scanVariable(arena),
             '\'', '"' => self.scanString(arena, char),
             '0'...'9' => self.scanInteger(arena),
             'a'...'z' => self.scanBooleanOrTag(arena),
@@ -95,6 +97,17 @@ fn emitToken(self: *Scanner, arena: Allocator, kind: Token.Kind, has_escape: boo
         .position = self.start,
         .has_escape = has_escape,
     });
+}
+
+fn scanVariable(self: *Scanner, arena: Allocator) !void {
+    loop: while (self.peek()) |char| switch (char) {
+        'a'...'z', 'A'...'Z', '0'...'9', '_' => self.consume(),
+        else => break :loop,
+    };
+    if (self.current - self.start < 2) {
+        return error.EmptyVariableName;
+    }
+    try self.emitToken(arena, .variable, false);
 }
 
 fn scanString(self: *Scanner, arena: Allocator, delimiter: u8) !void {

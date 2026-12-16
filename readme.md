@@ -22,6 +22,7 @@ It's a work in progress that still lacks basic features:
 - variables
 - conditionals
 - loops
+- fragments/imports
 
 ## Usage
 

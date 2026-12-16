@@ -22,6 +22,15 @@ pub const Formatting = union(enum) {
             },
         };
     }
+
+    fn clear_indent(self: Formatting) Formatting {
+        return switch (self) {
+            .minified => .minified,
+            .pretty => .{
+                .pretty = .{},
+            },
+        };
+    }
 };
 
 pub fn writeHtml(
@@ -52,9 +61,13 @@ fn writeExpression(
             try indent(formatting, w);
             try writeEscaped(w, val);
         },
+        .variable => |name| {
+            try indent(formatting, w);
+            try w.writeAll("$");
+            try writeEscaped(w, name);
+        },
         .list => |list| {
             if (mem.eql(u8, list.tag, "doctype")) {
-                try indent(formatting, w);
                 try w.writeAll("<!DOCTYPE html>\n");
                 return;
             }
@@ -82,25 +95,35 @@ fn writeExpression(
 
             // children
             for (list.children, 0..) |child, i| {
-                switch (formatting) {
-                    .pretty => try w.writeAll("\n"),
-                    .minified => {
-                        // Put space between "terminal" values i.e. integer &
-                        // string, otherwise let tags hump each other.
-                        const kind = child.kind;
-                        if (i > 0 and (kind == .integer or kind == .string)) {
-                            const prev = list.children[i - 1];
-                            if (prev.kind == .integer or prev.kind == .string) {
-                                try w.writeAll(" ");
-                            }
+                var child_format = formatting.indent();
+
+                switch (child_format) {
+                    .pretty => {
+                        // If a child is an HTML tag or adjacent to one then
+                        // insert a line break, otherwise let it stick to its
+                        // sibling with no whitespace inbetween.
+                        //
+                        // TODO: This may still insert unwanted whitespace.
+                        // Try to come up with a better rule.
+                        const newline_wanted =
+                            i == 0 or
+                            child.kind == .list or
+                            list.children[i - 1].kind == .list;
+
+                        if (newline_wanted) {
+                            try w.writeAll("\n");
+                        } else {
+                            child_format = child_format.clear_indent();
                         }
                     },
+                    .minified => {},
                 }
+
                 try writeExpression(
                     arena,
                     w,
                     child,
-                    formatting.indent(),
+                    child_format,
                 );
             }
 
@@ -190,19 +213,18 @@ test "htmlgen" {
         \\  <head>
         \\    <meta charset="utf-8">
         \\    <title>
-        \\      Home
+        \\      $title
         \\    </title>
         \\  </head>
         \\  <body>
         \\    <h1 class="foo" id="bar">
-        \\      This is my home.
+        \\      Title: $title
         \\    </h1>
         \\    <input disabled>
         \\    <p escaped="&amp;&lt;&gt;&#39;&quot;\">
         \\      &amp;&lt;&gt;&#39;&quot;\
         \\    </p>
-        \\    free text
-        \\    more free text
+        \\    free textmore free text
         \\  </body>
         \\</html>
         \\
@@ -212,7 +234,7 @@ test "htmlgen" {
     try writeHtml(arena, &minified_w.writer, input, .minified);
     try t.expectEqualSlices(u8,
         \\<!DOCTYPE html>
-        \\<html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1 class="foo" id="bar">This is my home.</h1><input disabled><p escaped="&amp;&lt;&gt;&#39;&quot;\">&amp;&lt;&gt;&#39;&quot;\</p>free text more free text</body></html>
+        \\<html lang="en"><head><meta charset="utf-8"><title>$title</title></head><body><h1 class="foo" id="bar">Title: $title</h1><input disabled><p escaped="&amp;&lt;&gt;&#39;&quot;\">&amp;&lt;&gt;&#39;&quot;\</p>free textmore free text</body></html>
     , minified_w.written());
     // TODO: the minifier could do better.
     // See https://j9t.github.io/html-minifier-next/

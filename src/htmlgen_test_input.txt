@@ -3,9 +3,9 @@
   [:lang 'en']
   (head
     (meta [:charset "utf-8"])
-    (title "Home"))
+    (title $title))
   (body
-    (h1 [:class "foo" :id "bar"] "This is my home.")
+    (h1 [:class "foo" :id "bar"] "Title: " $title)
     (input [:disabled true :required false])
     (p [:escaped "&<>'\"\\"] '&<>\'"\\')
     "free text"
